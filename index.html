@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Offline ID-Proof Watermarker</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 560px;
+      background: #1e293b;
+      padding: 24px;
+      border-radius: 14px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.4);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.4rem; }
+    .subtitle { margin: 0 0 20px; color: #94a3b8; font-size: 0.9rem; }
+    .badge {
+      display: inline-block;
+      background: #064e3b;
+      color: #6ee7b7;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      margin-bottom: 16px;
+      font-weight: 600;
+    }
+    label { display: block; margin-top: 14px; font-size: 0.9rem; color: #cbd5e1; }
+    input[type="text"], input[type="date"], input[type="file"], input[type="range"] {
+      width: 100%;
+      margin-top: 6px;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+    }
+    canvas {
+      width: 100%;
+      height: auto;
+      margin-top: 18px;
+      border-radius: 8px;
+      border: 1px dashed #475569;
+      background: #020617;
+      display: none;
+    }
+    button {
+      width: 100%;
+      margin-top: 18px;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: #3b82f6;
+      color: white;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #2563eb; }
+    button:disabled { background: #334155; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="badge">100% Offline • Nothing Leaves Your Device</div>
+    <h1>ID-Proof Watermarker</h1>
+    <p class="subtitle">Stamp a purpose & date across your Aadhaar, PAN, or license before sharing.</p>
+
+    <label>1. Choose ID Photo (stays in your browser)</label>
+    <input type="file" id="imageInput" accept="image/*" />
+
+    <label>2. Purpose (e.g., Hotel Check-in, Rental Agreement, SIM Card)</label>
+    <input type="text" id="purposeInput" placeholder="FOR RENTAL AGREEMENT ONLY" />
+
+    <label>3. Date</label>
+    <input type="date" id="dateInput" />
+
+    <label>4. Watermark Opacity: <span id="opacityVal">35%</span></label>
+    <input type="range" id="opacityInput" min="10" max="80" value="35" />
+
+    <canvas id="canvas"></canvas>
+    <button id="downloadBtn" disabled>Download Watermarked ID</button>
+  </div>
+
+  <script>
+    const imageInput = document.getElementById('imageInput');
+    const purposeInput = document.getElementById('purposeInput');
+    const dateInput = document.getElementById('dateInput');
+    const opacityInput = document.getElementById('opacityInput');
+    const opacityVal = document.getElementById('opacityVal');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    // Default to today's date
+    dateInput.valueAsDate = new Date();
+    let loadedImage = null;
+
+    function drawWatermark() {
+      if (!loadedImage) return;
+
+      canvas.width = loadedImage.width;
+      canvas.height = loadedImage.height;
+      ctx.drawImage(loadedImage, 0, 0);
+
+      const purpose = (purposeInput.value.trim() || 'FOR VERIFICATION ONLY').toUpperCase();
+      const dateStr = dateInput.value ? ` — ${dateInput.value}` : '';
+      const text = `${purpose}${dateStr}`;
+      const alpha = opacityInput.value / 100;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#000000';
+
+      // Scale font relative to image width so it always looks balanced
+      const fontSize = Math.max(20, Math.floor(canvas.width / 22));
+      ctx.font = `bold ${fontSize}px sans-serif`;
+      ctx.lineWidth = Math.max(2, fontSize / 14);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Rotate and tile diagonally across the whole image
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate(-Math.PI / 6);
+
+      const stepY = fontSize * 3.2;
+      const stepX = ctx.measureText(text).width + fontSize * 2.5;
+      const range = Math.max(canvas.width, canvas.height) * 1.5;
+
+      for (let y = -range; y <= range; y += stepY) {
+        for (let x = -range; x <= range; x += stepX) {
+          ctx.strokeText(text, x, y);
+          ctx.fillText(text, x, y);
+        }
+      }
+
+      ctx.restore();
+      canvas.style.display = 'block';
+      downloadBtn.disabled = false;
+    }
+
+    imageInput.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          loadedImage = img;
+          drawWatermark();
+        };
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    [purposeInput, dateInput, opacityInput].forEach((el) => {
+      el.addEventListener('input', () => {
+        opacityVal.textContent = `${opacityInput.value}%`;
+        drawWatermark();
+      });
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      const link = document.createElement('a');
+      link.download = 'watermarked-id.jpg';
+      link.href = canvas.toDataURL('image/jpeg', 0.92);
+      link.click();
+    });
+  </script>
+</body>
+</html>
